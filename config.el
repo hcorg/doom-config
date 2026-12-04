@@ -102,3 +102,28 @@
 (add-to-list 'auto-mode-alist '("SConscript" . python-mode))
 
 (add-to-list 'grep-find-ignored-directories "build")
+
+;;; Typst
+(defun my/typst-n7-root ()
+  "Directory holding n7-typst/ (the Makefile's TYPST_ROOT), or nil."
+  (when-let ((dir (locate-dominating-file default-directory "n7-typst")))
+    (expand-file-name dir)))
+
+(defun my/typst-tinymist-contact (_interactive)
+  (let ((root (my/typst-n7-root)))
+    `("tinymist"
+      :initializationOptions
+      (:exportPdf "never"
+       :formatterMode "typstyle"
+       ,@(when root
+           `(:rootPath ,root
+             :fontPaths [,(expand-file-name "n7-typst/fonts" root)]))))))
+
+(after! eglot
+  (add-to-list 'eglot-server-programs
+               '((typst-ts-mode :language-id "typst") . my/typst-tinymist-contact)))
+
+(add-hook 'typst-ts-mode-local-vars-hook #'lsp! 'append)
+
+;; reload PDFs rebuilt by `make watch`
+(add-hook 'pdf-view-mode-hook #'auto-revert-mode)
