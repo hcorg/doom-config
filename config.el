@@ -123,7 +123,35 @@
   (add-to-list 'eglot-server-programs
                '((typst-ts-mode :language-id "typst") . my/typst-tinymist-contact)))
 
+;; eglot's didChangeConfiguration otherwise resets tinymist's rootPath/fontPaths
+(setq-default eglot-workspace-configuration
+              (lambda (server)
+                (when (memq 'typst-ts-mode (eglot--major-modes server))
+                  (eglot-initialization-options server))))
+
 (add-hook 'typst-ts-mode-local-vars-hook #'lsp! 'append)
 
 ;; reload PDFs rebuilt by `make watch`
 (add-hook 'pdf-view-mode-hook #'auto-revert-mode)
+
+;; Live preview (browser) via `tinymist preview'; C-c C-l toggles, C-c C-j jumps preview to point
+(use-package! typst-preview
+  :commands (typst-preview-mode typst-preview-start)
+  :init
+  (setq typst-preview-ask-if-pin-main nil    ; don't write Local Variables into the source
+        typst-preview-invert-colors "never")  ; no dark mode, whatever the browser prefers
+  (map! :map typst-ts-mode-map "C-c C-l" #'typst-preview-mode))
+
+(defun my/typst-preview-n7-h ()
+  "Give typst-preview the same root and fonts as n7s-typst.mk."
+  (when-let ((root (my/typst-n7-root)))
+    (setq-local typst-preview-default-dir root
+                typst-preview-cmd-options
+                (list "--font-path" (expand-file-name "n7-typst/fonts" root)))))
+(add-hook 'typst-ts-mode-hook #'my/typst-preview-n7-h)
+
+(defun my/typst-preview-master-h ()
+  "Preview the visited file itself unless a file-local master is set."
+  (when buffer-file-name
+    (setq-local typst-preview--master-file (file-truename buffer-file-name))))
+(add-hook 'typst-ts-mode-hook #'my/typst-preview-master-h)
