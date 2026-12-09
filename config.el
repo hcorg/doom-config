@@ -104,10 +104,38 @@
 (add-to-list 'grep-find-ignored-directories "build")
 
 ;;; Typst
+;; n7-core projects are built by SCons (n7s.typst): TYPST_ROOT is the project top,
+;; templates and fonts are in n7-core's doc/typst, and documents get the inputs
+;; n7s-typst-dir (template dir, root-absolute) and n7s-build-dir (SConscript's
+;; variant dir, where PlantUML SVGs are rendered).
+(defvar my/typst-n7-build-dir "build/release/gcc_host"
+  "SCons build directory (build=release, gcc_host) used for n7s-build-dir.")
+
 (defun my/typst-n7-root ()
-  "Directory holding n7-typst/ (the Makefile's TYPST_ROOT), or nil."
-  (when-let ((dir (locate-dominating-file default-directory "n7-typst")))
+  "Top of an n7-core based project (SCons' TYPST_ROOT), or nil."
+  (when-let ((dir (locate-dominating-file
+                   default-directory
+                   (lambda (d)
+                     (or (file-directory-p (expand-file-name "resources/n7-core/doc/typst" d))
+                         (file-exists-p (expand-file-name "doc/typst/n7s-template.typ" d)))))))
     (expand-file-name dir)))
+
+(defun my/typst-n7-templates (root)
+  "Root-relative directory of the n7-core Typst templates in ROOT."
+  (if (file-directory-p (expand-file-name "resources/n7-core/doc/typst" root))
+      "resources/n7-core/doc/typst"
+    "doc/typst"))
+
+(defun my/typst-n7-fonts (root)
+  (expand-file-name "fonts" (expand-file-name (my/typst-n7-templates root) root)))
+
+(defun my/typst-n7-inputs (root)
+  "--input arguments `env.Typst' passes for documents of the current directory."
+  (let* ((sconscript (or (locate-dominating-file default-directory "SConscript") root))
+         (variant (directory-file-name
+                   (concat my/typst-n7-build-dir "/" (file-relative-name sconscript root)))))
+    (list "--input" (concat "n7s-typst-dir=/" (my/typst-n7-templates root))
+          "--input" (concat "n7s-build-dir=" (string-remove-suffix "/." variant)))))
 
 (defun my/typst-tinymist-contact (_interactive)
   (let ((root (my/typst-n7-root)))
@@ -117,7 +145,8 @@
        :formatterMode "typstyle"
        ,@(when root
            `(:rootPath ,root
-             :fontPaths [,(expand-file-name "n7-typst/fonts" root)]))))))
+             :fontPaths [,(my/typst-n7-fonts root)]
+             :typstExtraArgs ,(vconcat (my/typst-n7-inputs root))))))))
 
 (after! eglot
   (add-to-list 'eglot-server-programs
@@ -131,7 +160,7 @@
 
 (add-hook 'typst-ts-mode-local-vars-hook #'lsp! 'append)
 
-;; reload PDFs rebuilt by `make watch`
+;; reload PDFs rebuilt by `scons watch-<name>`
 (add-hook 'pdf-view-mode-hook #'auto-revert-mode)
 
 ;; Live preview (browser) via `tinymist preview'; C-c C-l toggles, C-c C-j jumps preview to point
@@ -143,11 +172,12 @@
   (map! :map typst-ts-mode-map "C-c C-l" #'typst-preview-mode))
 
 (defun my/typst-preview-n7-h ()
-  "Give typst-preview the same root and fonts as n7s-typst.mk."
+  "Give typst-preview the same root, fonts and inputs as the n7s.typst SCons tool."
   (when-let ((root (my/typst-n7-root)))
     (setq-local typst-preview-default-dir root
                 typst-preview-cmd-options
-                (list "--font-path" (expand-file-name "n7-typst/fonts" root)))))
+                (append (list "--font-path" (my/typst-n7-fonts root))
+                        (my/typst-n7-inputs root)))))
 (add-hook 'typst-ts-mode-hook #'my/typst-preview-n7-h)
 
 (defun my/typst-preview-master-h ()
