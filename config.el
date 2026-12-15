@@ -137,12 +137,15 @@
     (list "--input" (concat "n7s-typst-dir=/" (my/typst-n7-templates root))
           "--input" (concat "n7s-build-dir=" (string-remove-suffix "/." variant)))))
 
+(setq-default typst-ts-indent-offset 2)
+
 (defun my/typst-tinymist-contact (_interactive)
   (let ((root (my/typst-n7-root)))
     `("tinymist"
       :initializationOptions
       (:exportPdf "never"
        :formatterMode "typstyle"
+       :formatterIndentSize ,typst-ts-indent-offset
        ,@(when root
            `(:rootPath ,root
              :fontPaths [,(my/typst-n7-fonts root)]
